@@ -23,6 +23,14 @@ SafetyModel = structs.CarParams.SafetyModel
 SET_SPEED_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise, ButtonType.decelCruise, ButtonType.setCruise)
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
 
+# Subaru EyeSight soft disables itself when it cannot see (eg direct sunlight) and its cruise bits
+# go unreliable while it recovers: ES_DashStatus.Cruise_On has been observed rising with no driver
+# input, which the main cruise path below reads as "driver switched cruise on" and engages MADS on.
+# EyeSight does not necessarily raise and clear the soft disable bit on the same frame as Cruise_On,
+# so hold the automatic engagement off until it has been consistently healthy. The LKAS button path
+# is deliberately not gated: an explicit driver press always engages.
+EYESIGHT_SOFT_DISABLE_HOLDOFF_FRAMES = 500  # 5s at 100Hz
+
 
 class ModularAssistiveDrivingSystem:
   def __init__(self, selfdrive):
@@ -33,6 +41,7 @@ class ModularAssistiveDrivingSystem:
     self.active = False
     self.available = False
     self.lateral_mismatch_counter = 0
+    self.eyesight_soft_disable_counter = 0
     self.allow_always = False
     self.no_main_cruise = False
     self.selfdrive = selfdrive
@@ -117,6 +126,16 @@ class ModularAssistiveDrivingSystem:
              if ps.safetyModel not in IGNORED_SAFETY_MODES):
       self.lateral_mismatch_counter += 1
 
+    # carStateSP is not required to be alive, so a missing socket reads False and simply
+    # leaves the main cruise engagement path as it was
+    if self.CP.brand == "subaru" and self.selfdrive.sm['carStateSP'].subaruEyesightSoftDisable:
+      self.eyesight_soft_disable_counter = EYESIGHT_SOFT_DISABLE_HOLDOFF_FRAMES
+    elif self.eyesight_soft_disable_counter > 0:
+      self.eyesight_soft_disable_counter -= 1
+
+  def block_main_cruise_enable(self) -> bool:
+    return self.eyesight_soft_disable_counter > 0
+
   def update_events(self, CS: structs.CarState):
     self.allow_subaru_manumatic_lateral(CS)
 
@@ -167,7 +186,8 @@ class ModularAssistiveDrivingSystem:
     else:
       if self.main_enabled_toggle:
         if CS.cruiseState.available and not self.selfdrive.CS_prev.cruiseState.available:
-          self.events_sp.add(EventNameSP.lkasEnable)
+          if not self.block_main_cruise_enable():
+            self.events_sp.add(EventNameSP.lkasEnable)
 
     for be in CS.buttonEvents:
       if be.type == ButtonType.cancel:
