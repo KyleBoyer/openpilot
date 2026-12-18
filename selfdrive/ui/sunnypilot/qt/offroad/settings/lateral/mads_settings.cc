@@ -49,6 +49,10 @@ MadsSettings::MadsSettings(QWidget *parent) : QWidget(parent) {
   madsSubaruDirectionalOverrideToggle = new ParamControl("MadsSubaruDirectionalOverride", tr("Directional Driver Override"), MADS_SUBARU_DIRECTIONAL_OVERRIDE_DESC, "");
   list->addItem(madsSubaruDirectionalOverrideToggle);
 
+  // How steering comes back after a driver override (Subaru angle-LKAS)
+  madsSubaruOverrideTorqueBlendToggle = new ParamControl("MadsSubaruOverrideTorqueBlend", tr("Torque-Blended Override"), MADS_SUBARU_OVERRIDE_TORQUE_BLEND_DESC, "");
+  list->addItem(madsSubaruOverrideTorqueBlendToggle);
+
   QObject::connect(uiState(), &UIState::offroadTransition, this, &MadsSettings::updateToggles);
 
   main_layout->addWidget(new ScrollViewSP(list, this));
