@@ -201,6 +201,7 @@ struct CarControlSP @0xa5cd762cd951a455 {
   leadTwo @3 :LeadData;
   subaruDirectionalSteerOverride @4 :Bool;
   subaruExperimentalAutoParkingBrake @5 :Bool;
+  subaruOverrideTorqueBlend @6 :Bool;
 
   struct Param {
     key @0 :Text;
