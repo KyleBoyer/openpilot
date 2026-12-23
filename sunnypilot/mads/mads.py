@@ -41,7 +41,7 @@ class ModularAssistiveDrivingSystem:
     self.active = False
     self.available = False
     self.lateral_mismatch_counter = 0
-    self.eyesight_soft_disable_counter = 0
+    self.eyesight_soft_disable_counter: int = 0
     self.allow_always = False
     self.no_main_cruise = False
     self.selfdrive = selfdrive
