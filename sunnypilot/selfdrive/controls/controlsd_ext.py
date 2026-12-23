@@ -25,8 +25,8 @@ class ControlsExt:
     self.return_to_center_assist = ReturnToCenterAssist(CP)
     self.param_store = ParamStore(self.CP)
     self.subaru_directional_steer_override = True
-    self.subaru_override_torque_blend = False
-    self.subaru_experimental_auto_parking_brake = False
+    # Read once per drive so a settings change cannot switch modes during an override.
+    self.subaru_override_mode = self.params.get("MadsSubaruOverrideMode", return_default=True)
     self.get_params_sp()
 
     cloudlog.info("controlsd_ext is waiting for CarParamsSP")
@@ -42,8 +42,6 @@ class ControlsExt:
     self.min_lateral_engage_speed.get_params()
     self.return_to_center_assist.get_params()
     self.subaru_directional_steer_override = self.params.get_bool("MadsSubaruDirectionalOverride")
-    self.subaru_override_torque_blend = self.params.get_bool("MadsSubaruOverrideTorqueBlend")
-    self.subaru_experimental_auto_parking_brake = self.params.get_bool("SubaruExperimentalAutoParkingBrake")
 
   def get_lat_active(self, sm: messaging.SubMaster) -> bool:
     if self.blinker_pause_lateral.update(sm['carState']):
@@ -96,8 +94,9 @@ class ControlsExt:
     CC_SP.params = self.param_store.param_list
 
     CC_SP.subaruDirectionalSteerOverride = self.subaru_directional_steer_override
-    CC_SP.subaruOverrideTorqueBlend = self.subaru_override_torque_blend
-    CC_SP.subaruExperimentalAutoParkingBrake = self.subaru_experimental_auto_parking_brake
+    CC_SP.subaruOverrideEaseBack = self.subaru_override_mode == 1
+    CC_SP.subaruOverrideTorqueBlend = self.subaru_override_mode == 2
+    CC_SP.subaruReturnToCenterActive = self.return_to_center_assist.active
 
     return CC_SP
 

@@ -41,7 +41,7 @@ class ModularAssistiveDrivingSystem:
     self.active = False
     self.available = False
     self.lateral_mismatch_counter = 0
-    self.eyesight_soft_disable_counter = 0
+    self.eyesight_soft_disable_counter: int = 0
     self.allow_always = False
     self.no_main_cruise = False
     self.selfdrive = selfdrive
@@ -73,8 +73,12 @@ class ModularAssistiveDrivingSystem:
 
     return False
 
+  def pause_on_brake(self, CS: structs.CarState) -> bool:
+    return self.steering_mode_on_brake == MadsSteeringModeOnBrake.PAUSE and (
+      CS.brakePressed or CS.regenBraking or self.pedal_pressed_non_gas_pressed(CS))
+
   def should_silent_lkas_enable(self, CS: structs.CarState) -> bool:
-    if self.steering_mode_on_brake == MadsSteeringModeOnBrake.PAUSE and self.pedal_pressed_non_gas_pressed(CS):
+    if self.pause_on_brake(CS):
       return False
 
     if self.events_sp.contains_in_list(GEARS_ALLOW_PAUSED_SILENT):
@@ -159,9 +163,8 @@ class ModularAssistiveDrivingSystem:
         self.replace_event(EventName.parkBrake, EventNameSP.silentParkBrake)
         self.transition_paused_state()
 
-      if self.steering_mode_on_brake == MadsSteeringModeOnBrake.PAUSE:
-        if self.pedal_pressed_non_gas_pressed(CS):
-          self.transition_paused_state()
+      if self.pause_on_brake(CS):
+        self.transition_paused_state()
 
       self.events.remove(EventName.preEnableStandstill)
       self.events.remove(EventName.belowEngageSpeed)
@@ -234,10 +237,11 @@ class ModularAssistiveDrivingSystem:
       return
 
     self.data_sample()
+    pause_on_brake = self.pause_on_brake(CS)
     self.update_events(CS)
 
     if not self.CP.passive and self.selfdrive.initialized:
-      self.enabled, self.active = self.state_machine.update()
+      self.enabled, self.active = self.state_machine.update(pause_on_brake=pause_on_brake)
 
     # Copy of previous SelfdriveD states for MADS events handling
     self.selfdrive.enabled_prev = self.selfdrive.enabled

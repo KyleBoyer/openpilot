@@ -200,8 +200,10 @@ struct CarControlSP @0xa5cd762cd951a455 {
   leadOne @2 :LeadData;
   leadTwo @3 :LeadData;
   subaruDirectionalSteerOverride @4 :Bool;
-  subaruExperimentalAutoParkingBrake @5 :Bool;
+  subaruExperimentalAutoParkingBrakeDEPRECATED @5 :Bool;
   subaruOverrideTorqueBlend @6 :Bool;
+  subaruOverrideEaseBack @7 :Bool;
+  subaruReturnToCenterActive @8 :Bool;
 
   struct Param {
     key @0 :Text;
@@ -265,8 +267,8 @@ struct BackupManagerSP @0xf98d843bfd7004a3 {
 }
 
 struct CarStateSP @0xb86e6369214c01c8 {
-  subaruParkingBrakeReported @0 :Bool;
-  subaruExperimentalParkingBrakeRequesting @1 :Bool;
+  subaruParkingBrakeReportedDEPRECATED @0 :Bool;
+  subaruExperimentalParkingBrakeRequestingDEPRECATED @1 :Bool;
   subaruEyesightSoftDisable @2 :Bool;
 }
 

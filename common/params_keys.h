@@ -168,11 +168,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"MadsReturnToCenterAssist", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"MadsSteeringMode", {PERSISTENT | BACKUP, INT, "0"}},
     {"MadsSubaruDirectionalOverride", {PERSISTENT | BACKUP, BOOL, "1"}},
-    {"MadsSubaruOverrideTorqueBlend", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"MadsSubaruOverrideMode", {PERSISTENT | BACKUP, INT, "0"}},
     {"MadsUnifiedEngagementMode", {PERSISTENT | BACKUP, BOOL, "1"}},
-
-    // Subaru experimental features
-    {"SubaruExperimentalAutoParkingBrake", {PERSISTENT | BACKUP, BOOL, "0"}},
 
     // Model Manager params
     {"ModelManager_ActiveBundle", {PERSISTENT, JSON}},
