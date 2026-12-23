@@ -7,16 +7,25 @@
 #include <vector>
 
 #include "openpilot/cereal/messaging/messaging.h"
+#include "common/hardware/hw.h"
 #include "common/swaglog.h"
 #include "common/util.h"
 
 const bool PANDAD_MAXOUT = getenv("PANDAD_MAXOUT") != nullptr;
 
 Panda::Panda(std::string serial) {
-  handle = std::make_unique<PandaSpiHandle>(serial);
-  LOGW("connected to %s over SPI", serial.c_str());
+  const bool tici = Hardware::get_device_type() == cereal::InitData::DeviceType::TICI;
+  if (tici) {
+    handle = std::make_unique<PandaUsbHandle>(serial);
+  } else {
+    handle = std::make_unique<PandaSpiHandle>(serial);
+  }
 
   hw_type = get_hw_type();
+  if (tici && hw_type != cereal::PandaState::PandaType::DOS) {
+    throw std::runtime_error("Expected internal DOS Panda on TICI");
+  }
+  LOGW("connected to %s over %s", serial.c_str(), tici ? "USB" : "SPI");
   can_reset_communications();
 }
 
@@ -25,7 +34,7 @@ std::string Panda::hw_serial() {
 }
 
 std::vector<std::string> Panda::list() {
-  return PandaSpiHandle::list();
+  return Hardware::get_device_type() == cereal::InitData::DeviceType::TICI ? PandaUsbHandle::list() : PandaSpiHandle::list();
 }
 
 void Panda::set_safety_model(cereal::CarParams::SafetyModel safety_model, uint16_t safety_param) {
@@ -99,13 +108,10 @@ std::optional<std::vector<uint8_t>> Panda::get_firmware_version() {
 
 bool Panda::up_to_date() {
   if (auto fw_sig = get_firmware_version()) {
-    for (auto fn : { "panda.bin.signed", "panda_h7.bin.signed" }) {
-      auto content = util::read_file(std::string("../../../panda/board/obj/") + fn);
-      if (content.size() >= fw_sig->size() &&
-          memcmp(content.data() + content.size() - fw_sig->size(), fw_sig->data(), fw_sig->size()) == 0) {
-        return true;
-      }
-    }
+    const char *fn = hw_type == cereal::PandaState::PandaType::DOS ? "panda.bin.signed" : "panda_h7.bin.signed";
+    auto content = util::read_file(std::string("../../../panda/board/obj/") + fn);
+    return content.size() >= fw_sig->size() &&
+           memcmp(content.data() + content.size() - fw_sig->size(), fw_sig->data(), fw_sig->size()) == 0;
   }
   return false;
 }
@@ -190,6 +196,7 @@ bool Panda::can_receive(std::vector<can_frame>& out_vec) {
 
   int recv = handle->bulk_read(0x81, &receive_buffer[receive_buffer_size], RECV_SIZE);
 
+  if (recv < 0) return false;
   if (PANDAD_MAXOUT) {
     static uint8_t junk[RECV_SIZE];
     handle->bulk_read(0xab, junk, RECV_SIZE - recv);

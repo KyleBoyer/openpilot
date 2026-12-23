@@ -8,12 +8,38 @@ import struct
 import subprocess
 import time
 from collections.abc import Generator
+from pathlib import Path
 
 import requests
 
 SPARSE_CHUNK_FMT = struct.Struct('H2xI4x')
 
 AGNOS_MANIFEST_FILE = "openpilot/system/hardware/comma/agnos.json"
+
+
+AGNOS_MARKER = Path("/AGNOS")
+DEVICE_MODEL_PATH = Path("/sys/firmware/devicetree/base/model")
+# Pin the complete StarPilot b30674c C3 image set, including its boot chain.
+C3_MANIFEST_SHA256 = "b5fc66021c9b55680e1cea067b450e5a72dedb2bfe273d437b5719e9223f69c1"
+
+
+def load_manifest(manifest_path: str) -> list[dict]:
+  path = Path(manifest_path).resolve()
+  model = DEVICE_MODEL_PATH.read_text().rstrip("\0\n") if DEVICE_MODEL_PATH.exists() else None
+  if model == "comma tici":
+    # Older callers pass the generic symlink. Never fall back to the newer board firmware.
+    if path.name == "agnos.json":
+      path = path.with_name("agnos-c3.json")
+    contents = path.read_bytes()
+    if hashlib.sha256(contents).hexdigest() != C3_MANIFEST_SHA256:
+      raise RuntimeError("Unrecognized AGNOS manifest for original comma three")
+  else:
+    if AGNOS_MARKER.exists() and model not in ("comma tizi", "comma mici"):
+      raise RuntimeError("Cannot identify AGNOS hardware")
+    contents = path.read_bytes()
+    if model is not None and (path.name == "agnos-c3.json" or hashlib.sha256(contents).hexdigest() == C3_MANIFEST_SHA256):
+      raise RuntimeError("C3 AGNOS requires original comma three hardware")
+  return json.loads(contents)
 
 
 class StreamingDecompressor:
@@ -94,6 +120,8 @@ def noop(f: StreamingDecompressor) -> Generator[bytes, None, None]:
 
 def get_target_slot_number() -> int:
   current_slot = subprocess.check_output(["abctl", "--boot_slot"], encoding='utf-8').strip()
+  if current_slot not in ("_a", "_b"):
+    raise RuntimeError(f"Unknown AGNOS boot slot {current_slot!r}")
   return 1 if current_slot == "_a" else 0
 
 
@@ -209,7 +237,7 @@ def flash_partition(target_slot_number: int, partition: dict, cloudlog, standalo
 
 
 def swap(manifest_path: str, target_slot_number: int, cloudlog) -> None:
-  update = json.load(open(manifest_path))
+  update = load_manifest(manifest_path)
   for partition in update:
     if not partition.get('full_check', False):
       clear_partition_hash(target_slot_number, partition)
@@ -224,12 +252,12 @@ def swap(manifest_path: str, target_slot_number: int, cloudlog) -> None:
 
 
 def flash_agnos_update(manifest_path: str, target_slot_number: int, cloudlog, standalone=False) -> None:
-  update = json.load(open(manifest_path))
+  update = load_manifest(manifest_path)
 
   cloudlog.info(f"Target slot {target_slot_number}")
 
   # set target slot as unbootable
-  subprocess.run(f"abctl --set_unbootable {target_slot_number}", shell=True)
+  subprocess.run(["abctl", "--set_unbootable", str(target_slot_number)], check=True)
 
   for partition in update:
     success = False
@@ -253,7 +281,7 @@ def flash_agnos_update(manifest_path: str, target_slot_number: int, cloudlog, st
 
 
 def verify_agnos_update(manifest_path: str, target_slot_number: int) -> bool:
-  update = json.load(open(manifest_path))
+  update = load_manifest(manifest_path)
   return all(verify_partition(target_slot_number, partition) for partition in update)
 
 

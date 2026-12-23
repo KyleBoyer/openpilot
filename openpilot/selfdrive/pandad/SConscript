@@ -1,8 +1,12 @@
 Import('env', 'arch', 'common', 'messaging')
 
+if GetOption('extras') or 'openpilot/selfdrive/pandad/tests/test_panda_usb' in COMMAND_LINE_TARGETS:
+  usb_test = env.Object('tests/panda_usb_test.o', 'panda_usb.cc')
+  env.Program('tests/test_panda_usb', ['tests/test_panda_usb.cc', usb_test], LIBS=[common, 'pthread'])
+
 if arch != "Darwin":
-  libs = [common, messaging, 'pthread']
-  panda = env.Library('panda', ['panda.cc', 'spi.cc'])
+  libs = [common, messaging, 'pthread', 'usb-1.0']
+  panda = env.Library('panda', ['panda.cc', 'panda_usb.cc', 'spi.cc'])
 
   env.Program('pandad', ['main.cc', 'pandad.cc', 'panda_safety.cc'], LIBS=[panda] + libs)
 

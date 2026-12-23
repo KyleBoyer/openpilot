@@ -4,6 +4,17 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 
 source "$DIR/launch_env.sh"
 
+if [ "$TICI_DEVICE" = unknown ]; then
+  echo "Cannot identify AGNOS hardware. Refusing to install an update." >&2
+  exit 1
+elif [ "$TICI_DEVICE" = 1 ]; then
+  if [ "$AGNOS_VERSION" != "$TICI_AGNOS_VERSION" ] && [ "${TICI_AGNOS_MIGRATE:-0}" != 1 ]; then
+    echo "Original comma three requires the C3 build of AGNOS $TICI_AGNOS_VERSION. OS migration was not requested." >&2
+    exit 1
+  fi
+  export AGNOS_VERSION="$TICI_AGNOS_VERSION"
+fi
+
 function agnos_init {
   # TODO: move this to agnos
   sudo rm -f /data/etc/NetworkManager/system-connections/*.nmmeta
@@ -16,6 +27,9 @@ function agnos_init {
   if [ "$(< /VERSION)" != "$AGNOS_VERSION" ]; then
     AGNOS_PY="$DIR/openpilot/common/hardware/comma/agnos.py"
     MANIFEST="$DIR/openpilot/system/hardware/comma/agnos.json"
+    if [ "$TICI_DEVICE" = 1 ]; then
+      MANIFEST="$DIR/openpilot/common/hardware/comma/agnos-c3.json"
+    fi
     if "$AGNOS_PY" --verify "$MANIFEST"; then
       sudo reboot
     fi

@@ -41,8 +41,10 @@ Panda *connect(std::string serial) {
     panda->set_loopback(true);
   }
 
-  for (int i = 0; i < PANDA_CAN_CNT; i++) {
-    panda->set_can_fd_auto(i, true);
+  if (panda->hw_type != cereal::PandaState::PandaType::DOS) {
+    for (int i = 0; i < PANDA_CAN_CNT; i++) {
+      panda->set_can_fd_auto(i, true);
+    }
   }
 
   bool is_supported_panda = std::find(SUPPORTED_PANDA_TYPES.begin(), SUPPORTED_PANDA_TYPES.end(), panda->hw_type) != SUPPORTED_PANDA_TYPES.end();
@@ -52,7 +54,7 @@ Panda *connect(std::string serial) {
     return panda.release();
   }
 
-  if (!panda->up_to_date() && !getenv("BOARDD_SKIP_FW_CHECK")) {
+  if (!panda->up_to_date() && (panda->hw_type == cereal::PandaState::PandaType::DOS || !getenv("BOARDD_SKIP_FW_CHECK"))) {
     throw std::runtime_error("Panda firmware out of date. Run pandad.py to update.");
   }
 
@@ -68,7 +70,7 @@ void can_send_thread(Panda *panda, bool fake_send) {
   subscriber->setTimeout(100);
 
   // run as fast as messages come in
-  while (!do_exit) {
+  while (!do_exit && panda->healthy()) {
     std::unique_ptr<Message> msg(subscriber->receive());
     if (!msg) {
       continue;
@@ -367,7 +369,7 @@ void pandad_run(Panda *panda) {
   bool always_offroad = false;
 
   // Main loop: receive CAN first, then process lower priority panda and peripheral state.
-  while (!do_exit) {
+  while (!do_exit && panda->healthy()) {
     can_recv(panda, &pm);
 
     // Process peripheral state at 20 Hz
@@ -408,7 +410,7 @@ void pandad_run(Panda *panda) {
   }
 
   // Close relay on exit to prevent a fault
-  if (is_onroad && !engaged) {
+  if (panda->healthy() && is_onroad && !engaged) {
     panda->set_safety_model(cereal::CarParams::SafetyModel::NO_OUTPUT);
   }
 

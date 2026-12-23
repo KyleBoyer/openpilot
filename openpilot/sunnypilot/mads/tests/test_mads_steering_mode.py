@@ -275,3 +275,34 @@ class TestBrandSteeringModeRestrictions(OpenpilotTestCase):
     params = mocker.MagicMock()
     params.get = mocker.MagicMock(return_value=MadsSteeringModeOnBrake.REMAIN_ACTIVE)
     assert read_steering_mode_param(CP, CP_SP, params) == MadsSteeringModeOnBrake.REMAIN_ACTIVE
+
+
+class TestExplicitBrakePauseOff(OpenpilotTestCase):
+  @parameterized.expand([(switch, enabled) for switch in ("main", "lkas") for enabled in (False, True)],
+                        names=["switch_off", "initially_enabled"])
+  def test_explicit_off_wins_over_brake_pause(self, mocker, switch_off, initially_enabled):
+    mads, sd = make_mads(mocker, MadsSteeringModeOnBrake.PAUSE)
+    mads.main_enabled_toggle = True
+    held = make_car_state(brake_pressed=True, standstill=True)
+    sd.CS_prev = make_car_state(brake_pressed=True, standstill=True)
+    if initially_enabled:
+      mads.state_machine.state = State.enabled
+      mads.enabled = mads.active = True
+    else:
+      sd.CS_prev.cruiseState.available = False
+      run_frames(mads, sd, held)
+      assert mads.state_machine.state == State.paused
+      assert not mads.active
+
+    off = make_car_state(brake_pressed=True, standstill=True)
+    if switch_off == "main":
+      off.cruiseState.available = False
+    else:
+      off.buttonEvents = [structs.CarState.ButtonEvent(pressed=True, type=structs.CarState.ButtonEvent.Type.lkas)]
+    run_frames(mads, sd, off)
+    assert mads.state_machine.state == State.disabled
+
+    released = make_car_state(standstill=True)
+    released.cruiseState.available = off.cruiseState.available
+    run_frames(mads, sd, released, n=3)
+    assert not mads.enabled and not mads.active
