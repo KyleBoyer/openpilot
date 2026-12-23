@@ -4,6 +4,12 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 
 source "$DIR/launch_env.sh"
 
+# Stop before installing an overlay, switching boot slots or flashing an OS.
+if [ "$TICI_PORT_PENDING" = 1 ]; then
+  echo "Unsupported device. TICI requires a validated AGNOS image and DOS Panda firmware." >&2
+  exit 1
+fi
+
 function agnos_init {
   # TODO: move this to agnos
   sudo rm -f /data/etc/NetworkManager/system-connections/*.nmmeta

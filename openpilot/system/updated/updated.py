@@ -204,6 +204,9 @@ def handle_agnos_update() -> None:
   if cur_version == updated_version:
     return
 
+  if HARDWARE.get_device_type() == "tici":
+    raise RuntimeError("Refusing to stage an unverified AGNOS update on TICI")
+
   # prevent an openpilot getting swapped in with a mismatched or partially downloaded agnos
   set_consistent_flag(False)
 
