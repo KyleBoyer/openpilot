@@ -113,6 +113,8 @@ def fill_driver_state(msg, ds_result: DriverStateResult):
 
 
 def get_driverstate_packet(model_output: np.ndarray, frame_id: int, location_ts: int, execution_time: float, gpu_execution_time: float):
+  if model_output.size != OUTPUT_SIZE or model_output.dtype != np.float32 or not model_output.flags.c_contiguous:
+    raise ValueError("Unexpected driver monitoring output layout")
   model_result = ctypes.cast(model_output.ctypes.data, ctypes.POINTER(DMonitoringModelResult)).contents
   msg = messaging.new_message('driverStateV2', valid=True)
   ds = msg.driverStateV2

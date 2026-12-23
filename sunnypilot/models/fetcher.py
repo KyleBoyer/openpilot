@@ -116,6 +116,8 @@ class ModelCache:
 
 class ModelFetcher:
   """Handles fetching and caching of model data from remote source"""
+  # Precompiled bundles are specific to the pinned tinygrad runtime, including on prebuilt devices without .git.
+  TINYGRAD_REF = "7296c74cbd2666da7dce95d7ca6dab5340653a5c"
   MODEL_URL = "https://raw.githubusercontent.com/sunnypilot/sunnypilot-docs/refs/heads/gh-pages/docs/driving_models_v10.json"
 
   def __init__(self, params: Params):
@@ -139,6 +141,9 @@ class ModelFetcher:
       response.raise_for_status()
 
       json_data = response.json()
+      if json_data.get("tinygrad_ref") != self.TINYGRAD_REF:
+        cloudlog.warning("Ignoring model catalog built for a different tinygrad revision")
+        return None
       self.model_cache.set(json_data)
       cloudlog.debug("Successfully updated models cache")
       return self.model_parser.parse_models(json_data)
@@ -157,6 +162,9 @@ class ModelFetcher:
   def get_available_bundles(self) -> list[custom.ModelManagerSP.ModelBundle]:
     """Gets the list of available models, with smart cache handling"""
     cached_data, is_expired = self.model_cache.get()
+
+    if cached_data.get("tinygrad_ref") != self.TINYGRAD_REF:
+      cached_data = {}
 
     if cached_data and not is_expired:
       cloudlog.debug("Using valid cached models data")

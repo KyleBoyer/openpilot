@@ -1,36 +1,42 @@
 ## Neural networks in openpilot
 To view the architecture of the ONNX networks, you can use [netron](https://netron.app/)
 
-## Driving Model (vision model + temporal policy model)
-### Vision inputs (Full size: 799906 x float32)
-* **image stream**
-  * Two consecutive images (256 * 512 * 3 in RGB) recorded at 20 Hz : 393216 = 2 * 6 * 128 * 256
-    * Each 256 * 512 image is represented in YUV420 with 6 channels : 6 * 128 * 256
-      * Channels 0,1,2,3 represent the full-res Y channel and are represented in numpy as Y[::2, ::2], Y[::2, 1::2], Y[1::2, ::2], and Y[1::2, 1::2]
-      * Channel 4 represents the half-res U channel
-      * Channel 5 represents the half-res V channel
-* **wide image stream**
-  * Two consecutive images (256 * 512 * 3 in RGB) recorded at 20 Hz : 393216 = 2 * 6 * 128 * 256
-    * Each 256 * 512 image is represented in YUV420 with 6 channels : 6 * 128 * 256
-      * Channels 0,1,2,3 represent the full-res Y channel and are represented in numpy as Y[::2, ::2], Y[::2, 1::2], Y[1::2, ::2], and Y[1::2, 1::2]
-      * Channel 4 represents the half-res U channel
-      * Channel 5 represents the half-res V channel
-### Policy inputs
-* **desire**
-  * one-hot encoded buffer to command model to execute certain actions, bit needs to be sent for the past 5 seconds (at 20FPS) : 100 * 8
-* **traffic convention**
-  * one-hot encoded vector to tell model whether traffic is right-hand or left-hand traffic : 2
-* **lateral control params**
-  * speed and steering delay for predicting the desired curvature: 2
-* **previous desired curvatures**
-  * vector of previously predicted desired curvatures: 100 * 1
-* **feature buffer**
-  * a buffer of intermediate features including the current feature to form a 5 seconds temporal context (at 20FPS) : 100 * 512
+## Original comma three driving model experiment
 
+This branch backports the Dark Souls 2 vision and policy models from
+[sunnypilot 0.10.3](https://github.com/sunnypilot/sunnypilot/commit/5ac160222e41519c1215590618b5dca0c2928904)
+onto the fork's 0.10.1 `master-tici`. The runtime and model files must be updated together.
+Use the pinned tinygrad submodule and rebuild the generated metadata and compiled models after changing branches.
 
-### Driving Model output format (Full size: XXX x float32)
-Refer to **slice_outputs** and **parse_vision_outputs/parse_policy_outputs** in modeld.
+The original C3 retains its AR0231 sensor driver, AGNOS 12.8, DOS Panda support,
+Subaru interface, and Qt UI. The driver monitoring model stays paired with the
+TICI readiness fields. The later phone-detection model requires different messages
+and monitoring logic.
 
+### Driving inputs
+
+The narrow and wide inputs each have shape `(1, 12, 128, 256)` with unsigned
+8-bit elements. Each contains two YUV420 images separated by four 20 Hz frames.
+Each image has four interleaved luminance planes and two chroma planes.
+
+| Policy input | Shape | Meaning |
+| --- | --- | --- |
+| `desire_pulse` | (1, 25, 8) | Rising edges pooled across each four-frame interval |
+| `traffic_convention` | (1, 2) | Left or right-hand traffic |
+| `features_buffer` | (1, 25, 512) | Latest vision features in each interval, oldest first |
+
+The policy runs at 20 Hz with five seconds of history sampled at 5 Hz.
+The model selector accepts bundles for versions 12 and 13. A selection from the older
+TICI catalog falls back to the bundled model. Catalogs built against a different tinygrad
+revision are ignored.
+
+### Verification before deployment
+
+Run the model tests after building `selfdrive/modeld`. The synthetic streams exercise
+TICI calibration, AR0231 frame geometry, dropped frames, and model messages.
+Bench validation on an original C3 is still required. Check all three camera streams,
+driver monitoring, repeated Panda connections across cold boots, and sustained
+Qualcomm inference timing and frame drops before considering a merge.
 
 ## Driver Monitoring Model
 * .onnx model can be run with onnx runtimes

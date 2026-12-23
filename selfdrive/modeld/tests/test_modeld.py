@@ -1,5 +1,6 @@
 import numpy as np
-import random
+import sys
+import time
 
 import cereal.messaging as messaging
 from msgq.visionipc import VisionIpcServer, VisionStreamType
@@ -26,25 +27,47 @@ class TestModeld:
     Params().put("CarParams", get_demo_car_params().to_bytes())
 
     self.sm = messaging.SubMaster(['modelV2', 'cameraOdometry'])
-    self.pm = messaging.PubMaster(['roadCameraState', 'wideRoadCameraState', 'liveCalibration'])
+    self.pm = messaging.PubMaster(['roadCameraState', 'wideRoadCameraState', 'liveCalibration', 'deviceState'])
 
+    self.warmup_frames = 0
     managed_processes['modeld'].start()
-    self.pm.wait_for_readers_to_update("roadCameraState", 10)
+    if sys.platform == 'darwin':
+      # The ZMQ backend cannot query reader state. Wait for a complete frame pair instead.
+      deadline = time.monotonic() + 20
+      while time.monotonic() < deadline:
+        self.warmup_frames += 1
+        cs = self._send_frames(0)
+        self._wait(500)
+        if self.sm['modelV2'].timestampEof == self.sm['cameraOdometry'].timestampEof == cs.timestampEof:
+          break
+      else:
+        managed_processes['modeld'].stop()
+        raise TimeoutError("modeld did not publish the warm-up frame")
+    else:
+      self.pm.wait_for_readers_to_update("roadCameraState", 10)
 
   def teardown_method(self):
     managed_processes['modeld'].stop()
-    del self.vipc_server
+    del self.pm, self.sm, self.vipc_server
 
   def _send_frames(self, frame_id, cams=None):
     if cams is None:
       cams = ('roadCameraState', 'wideRoadCameraState')
 
+    device = messaging.new_message('deviceState', valid=True)
+    device.deviceState.deviceType = 'tici'
+    self.pm.send('deviceState', device)
+    calibration = messaging.new_message('liveCalibration', valid=True)
+    calibration.liveCalibration.rpyCalib = [0., 0., 0.]
+    self.pm.send('liveCalibration', calibration)
+
     cs = None
     for cam in cams:
       msg = messaging.new_message(cam)
       cs = getattr(msg, cam)
+      cs.sensor = 'ar0231'
       cs.frameId = frame_id
-      cs.timestampSof = int((frame_id * DT_MDL) * 1e9)
+      cs.timestampSof = int(((frame_id + self.warmup_frames) * DT_MDL) * 1e9)
       cs.timestampEof = int(cs.timestampSof + (DT_MDL * 1e9))
       cam_meta = meta_from_camera_state(cam)
 
@@ -53,9 +76,9 @@ class TestModeld:
                             cs.timestampSof, cs.timestampEof)
     return cs
 
-  def _wait(self):
-    self.sm.update(5000)
-    if self.sm['modelV2'].frameId != self.sm['cameraOdometry'].frameId:
+  def _wait(self, timeout=5000):
+    self.sm.update(timeout)
+    if self.sm['modelV2'].timestampEof != self.sm['cameraOdometry'].timestampEof:
       self.sm.update(1000)
 
   def test_modeld(self):
@@ -64,6 +87,9 @@ class TestModeld:
       self._wait()
 
       mdl = self.sm['modelV2']
+      if n > 1:
+        assert self.sm.valid["modelV2"] and self.sm.valid["cameraOdometry"]
+      assert np.isfinite([mdl.action.desiredCurvature, mdl.action.desiredAcceleration]).all()
       assert mdl.frameId == n
       assert mdl.frameIdExtra == n
       assert mdl.timestampEof == cs.timestampEof
@@ -81,8 +107,8 @@ class TestModeld:
     frame_id = -1
     road_frames = list()
     for n in range(1, 50):
-      if (random.random() < 0.1) and n > 3:
-        cams = random.choice([(), ('wideRoadCameraState', )])
+      if n in (5, 20, 21):
+        cams = () if n == 5 else ('wideRoadCameraState', )
         self._send_frames(n, cams)
       else:
         self._send_frames(n)

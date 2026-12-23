@@ -13,6 +13,7 @@ def fetch_tinygrad_ref():
 
 def test_tinygrad_ref():
   current_ref = get_tinygrad_ref()
+  assert current_ref == ModelFetcher.TINYGRAD_REF
   remote_ref = fetch_tinygrad_ref()
   assert remote_ref == current_ref, (
     f"""tinygrad_repo ref does not match remote tinygrad_ref of current compiled driving models json.
