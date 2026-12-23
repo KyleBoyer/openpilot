@@ -205,7 +205,8 @@ def handle_agnos_update() -> None:
     return
 
   if HARDWARE.get_device_type() == "tici":
-    raise RuntimeError("Refusing to stage an unverified AGNOS update on TICI")
+    # Only the hardware-aware launcher can perform an explicit C3 migration.
+    raise RuntimeError("TICI AGNOS changes require an explicit C3 migration")
 
   # prevent an openpilot getting swapped in with a mismatched or partially downloaded agnos
   set_consistent_flag(False)

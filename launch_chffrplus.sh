@@ -4,16 +4,32 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 
 source "$DIR/launch_env.sh"
 
-# Stop before installing an overlay, switching boot slots or flashing an OS.
-if [ "$TICI_PORT_PENDING" = 1 ]; then
-  echo "Unsupported device. TICI requires a validated AGNOS image and DOS Panda firmware." >&2
+if [ "$TICI_DEVICE" = unknown ]; then
+  echo "Cannot identify AGNOS hardware. Refusing to install an update." >&2
   exit 1
+elif [ "$TICI_DEVICE" = 1 ]; then
+  if [ "$AGNOS_VERSION" != "$TICI_AGNOS_VERSION" ] && [ "${TICI_AGNOS_MIGRATE:-0}" != 1 ]; then
+    echo "Original comma three requires the C3 build of AGNOS $TICI_AGNOS_VERSION. OS migration was not requested." >&2
+    exit 1
+  fi
+  export AGNOS_VERSION="$TICI_AGNOS_VERSION"
 fi
 
 function agnos_init {
   # TODO: move this to agnos
   sudo rm -f /data/etc/NetworkManager/system-connections/*.nmmeta
   rm -f /data/scons_cache/config.lock
+
+  # Restrict the temporary USB rules to the original C3's internal port.
+  if [ "$TICI_DEVICE" = 1 ]; then
+    sudo mkdir -p /run/udev/rules.d
+    sudo tee /run/udev/rules.d/99-tici-panda.rules >/dev/null <<'EOF'
+SUBSYSTEM=="usb", KERNEL=="1-1.2", ATTR{idVendor}=="3801", ATTR{idProduct}=="ddcc", GROUP="dialout", MODE="0660"
+SUBSYSTEM=="usb", KERNEL=="1-1.2", ATTR{idVendor}=="3801", ATTR{idProduct}=="ddee", GROUP="dialout", MODE="0660"
+EOF
+    sudo udevadm control --reload-rules
+    sudo udevadm trigger --subsystem-match=usb --sysname-match=1-1.2
+  fi
 
   # set success flag for current boot slot
   sudo abctl --set_success
@@ -22,6 +38,9 @@ function agnos_init {
   if [ "$(< /VERSION)" != "$AGNOS_VERSION" ]; then
     AGNOS_PY="$DIR/openpilot/common/hardware/comma/agnos.py"
     MANIFEST="$DIR/openpilot/system/hardware/comma/agnos.json"
+    if [ "$TICI_DEVICE" = 1 ]; then
+      MANIFEST="$DIR/openpilot/common/hardware/comma/agnos-c3.json"
+    fi
     if "$AGNOS_PY" --verify "$MANIFEST"; then
       sudo reboot
     fi
