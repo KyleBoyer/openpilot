@@ -51,6 +51,8 @@ class MockMADS:
 class TestMADSStateMachine:
   @pytest.fixture(autouse=True)
   def setup_method(self, mocker: MockerFixture):
+    # make_event temporarily replaces the real lkasEnable event at index zero.
+    mocker.patch.dict(EVENTS_SP)
     self.mads = MockMADS(mocker)
     self.state_machine = StateMachine(self.mads)
     self.events = self.mads.selfdrive.events

@@ -42,7 +42,7 @@ class StateMachine:
   def check_contains_in_list(self) -> bool:
     return bool(self._events.contains_in_list(GEARS_ALLOW_PAUSED) or self._events_sp.contains_in_list(GEARS_ALLOW_PAUSED_SILENT))
 
-  def update(self):
+  def update(self, pause_on_brake: bool = False):
     # soft disable timer and current alert types are from the state machine of openpilot
     # decrement the soft disable timer at every step, as it's reset on
     # entrance in SOFT_DISABLING state
@@ -51,7 +51,9 @@ class StateMachine:
     if self.state != State.disabled:
       # user and immediate disable always have priority in a non-disabled state
       if self.check_contains(ET.USER_DISABLE):
-        if self._events_sp.has(EventNameSP.silentLkasDisable):
+        # A simultaneous off request must never be converted to a resumable pause.
+        explicit_off = self._events_sp.contains_in_list([EventNameSP.lkasDisable, EventNameSP.manualSteeringRequired])
+        if self._events_sp.has(EventNameSP.silentLkasDisable) and not explicit_off and not self.check_contains(ET.IMMEDIATE_DISABLE):
           self.state = State.paused
         else:
           self.state = State.disabled
@@ -88,7 +90,7 @@ class StateMachine:
 
         # PAUSED
         elif self.state == State.paused:
-          if self.check_contains(ET.ENABLE):
+          if self.check_contains(ET.ENABLE) and not pause_on_brake:
             if self.check_contains(ET.NO_ENTRY):
               self.add_current_alert_types(ET.NO_ENTRY)
 
@@ -119,6 +121,10 @@ class StateMachine:
             self.state = State.paused
           self.add_current_alert_types(ET.NO_ENTRY)
 
+        elif pause_on_brake:
+          # An enable edge can arrive while already braking at a stop.
+          # Enter paused directly, without a single active frame.
+          self.state = State.paused
         else:
           if self.check_contains(ET.OVERRIDE_LATERAL):
             self.state = State.overriding
