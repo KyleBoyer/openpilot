@@ -5,12 +5,13 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 from opendbc.car.structs import car
+from openpilot.common.test import OpenpilotTestCase
 
 from openpilot.common.constants import CV
 from openpilot.sunnypilot.selfdrive.controls.lib.min_lateral_engage_speed import MinLateralEngageSpeed, SPEED_HYSTERESIS
 
 
-class TestMinLateralEngageSpeed:
+class TestMinLateralEngageSpeed(OpenpilotTestCase):
 
   def setup_method(self):
     self.min_lateral_engage_speed = MinLateralEngageSpeed()

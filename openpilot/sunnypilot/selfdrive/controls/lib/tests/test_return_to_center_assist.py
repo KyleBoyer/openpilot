@@ -5,6 +5,7 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 from opendbc.car.structs import car
+from openpilot.common.test import OpenpilotTestCase
 
 from opendbc.car import structs
 from openpilot.sunnypilot.selfdrive.controls.lib.return_to_center_assist import (
@@ -18,7 +19,7 @@ def _subaru_angle_cp():
   return CP
 
 
-class TestReturnToCenterAssist:
+class TestReturnToCenterAssist(OpenpilotTestCase):
 
   def setup_method(self):
     self.rtc = ReturnToCenterAssist(_subaru_angle_cp())

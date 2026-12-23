@@ -5,8 +5,8 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 
-import pytest
-from pytest_mock import MockerFixture
+from openpilot.common.parameterized import parameterized
+from openpilot.common.test import OpenpilotTestCase
 
 from openpilot.cereal import custom, log
 from opendbc.car import structs
@@ -22,7 +22,7 @@ EventNameSP = custom.OnroadEventSP.EventName
 GearShifter = structs.CarState.GearShifter
 
 
-class TestMADSManumaticGear:
+class TestMADSManumaticGear(OpenpilotTestCase):
   @staticmethod
   def build_mads(brand):
     mads = ModularAssistiveDrivingSystem.__new__(ModularAssistiveDrivingSystem)
@@ -46,10 +46,10 @@ class TestMADSManumaticGear:
 
     assert events.has(EventName.wrongGear)
 
-  @pytest.mark.parametrize(("brand", "gear"), (
+  @parameterized.expand([
     ("subaru", GearShifter.drive),
     ("toyota", GearShifter.manumatic),
-  ))
+  ], names=["brand", "gear"])
   def test_other_gear_or_brand_keeps_wrong_gear(self, brand, gear):
     mads = self.build_mads(brand)
     CS = structs.CarState(gearShifter=gear)
@@ -59,9 +59,9 @@ class TestMADSManumaticGear:
     assert mads.events.has(EventName.wrongGear)
 
 
-class TestMADSEyesightSoftDisable:
+class TestMADSEyesightSoftDisable(OpenpilotTestCase):
   @staticmethod
-  def build_mads(mocker: MockerFixture, brand="subaru", soft_disable=False):
+  def build_mads(mocker, brand="subaru", soft_disable=False):
     mads = ModularAssistiveDrivingSystem.__new__(ModularAssistiveDrivingSystem)
     mads.CP = structs.CarParams(brand=brand)
     mads.selfdrive = mocker.MagicMock()
@@ -98,19 +98,19 @@ class TestMADSEyesightSoftDisable:
     mads.update_events(CS)
     return CS
 
-  def test_healthy_eyesight_engages_on_main_cruise(self, mocker: MockerFixture):
+  def test_healthy_eyesight_engages_on_main_cruise(self, mocker):
     mads = self.build_mads(mocker)
     self.main_cruise_rising_edge(mads)
 
     assert EventNameSP.lkasEnable in mads.events_sp.names
 
-  def test_soft_disable_blocks_main_cruise_engage(self, mocker: MockerFixture):
+  def test_soft_disable_blocks_main_cruise_engage(self, mocker):
     mads = self.build_mads(mocker, soft_disable=True)
     self.main_cruise_rising_edge(mads)
 
     assert EventNameSP.lkasEnable not in mads.events_sp.names
 
-  def test_holdoff_outlasts_the_bit_then_expires(self, mocker: MockerFixture):
+  def test_holdoff_outlasts_the_bit_then_expires(self, mocker):
     mads = self.build_mads(mocker, soft_disable=True)
     mads.data_sample()
     mads.selfdrive.sm['carStateSP'].subaruEyesightSoftDisable = False
@@ -131,14 +131,14 @@ class TestMADSEyesightSoftDisable:
     self.main_cruise_rising_edge(mads)
     assert EventNameSP.lkasEnable in mads.events_sp.names
 
-  def test_lkas_button_still_engages_while_soft_disabled(self, mocker: MockerFixture):
+  def test_lkas_button_still_engages_while_soft_disabled(self, mocker):
     mads = self.build_mads(mocker, soft_disable=True)
     press = structs.CarState.ButtonEvent(pressed=True, type=structs.CarState.ButtonEvent.Type.lkas)
     self.main_cruise_rising_edge(mads, buttons=(press,))
 
     assert EventNameSP.lkasEnable in mads.events_sp.names
 
-  def test_soft_disable_does_not_block_disengage(self, mocker: MockerFixture):
+  def test_soft_disable_does_not_block_disengage(self, mocker):
     mads = self.build_mads(mocker, soft_disable=True)
     mads.enabled = True
     mads.selfdrive.CS_prev = structs.CarState(cruiseState=structs.CarState.CruiseState(available=True))
@@ -148,7 +148,7 @@ class TestMADSEyesightSoftDisable:
 
     assert EventNameSP.lkasDisable in mads.events_sp.names
 
-  def test_other_brands_ignore_the_flag(self, mocker: MockerFixture):
+  def test_other_brands_ignore_the_flag(self, mocker):
     mads = self.build_mads(mocker, brand="toyota", soft_disable=True)
     self.main_cruise_rising_edge(mads)
 
