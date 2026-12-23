@@ -77,6 +77,10 @@ def check_panda_support(panda_serials: list[str]) -> list[str]:
 
 
 def main() -> None:
+  if HARDWARE.get_device_type() == "tici":
+    # The 1.0 firmware pin only builds H7 images. Never enter DFU recovery on the F4.
+    raise RuntimeError("TICI requires a compatible DOS Panda firmware build")
+
   # signal pandad to close the relay and exit
   def signal_handler(signum, frame):
     cloudlog.info(f"Caught signal {signum}, exiting")
