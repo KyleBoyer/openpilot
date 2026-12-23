@@ -24,6 +24,9 @@ SET_SPEED_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise, ButtonType
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
 
 
+EYESIGHT_SOFT_DISABLE_HOLDOFF_FRAMES = 500  # 5 s at 100 Hz
+
+
 class ModularAssistiveDrivingSystem:
   def __init__(self, selfdrive):
     self.CP = selfdrive.CP
@@ -34,6 +37,7 @@ class ModularAssistiveDrivingSystem:
     self.active = False
     self.available = False
     self.lateral_mismatch_counter = 0
+    self.eyesight_soft_disable_counter = 0
     self.allow_always = False
     self.no_main_cruise = False
     self.selfdrive = selfdrive
@@ -68,8 +72,12 @@ class ModularAssistiveDrivingSystem:
 
     return False
 
+  def pause_on_brake(self, CS: structs.CarState) -> bool:
+    return self.steering_mode_on_brake == MadsSteeringModeOnBrake.PAUSE and (
+      CS.brakePressed or CS.regenBraking or self.pedal_pressed_non_gas_pressed(CS))
+
   def should_silent_lkas_enable(self, CS: structs.CarState) -> bool:
-    if self.steering_mode_on_brake == MadsSteeringModeOnBrake.PAUSE and (CS.brakePressed or CS.regenBraking or self.pedal_pressed_non_gas_pressed(CS)):
+    if self.pause_on_brake(CS):
       return False
 
     if self.events_sp.contains_in_list(GEARS_ALLOW_PAUSED_SILENT):
@@ -101,6 +109,13 @@ class ModularAssistiveDrivingSystem:
     if self.state_machine.state != State.paused:
       self.events_sp.add(EventNameSP.silentLkasDisable)
 
+  def allow_subaru_manumatic_lateral(self, CS: structs.CarState) -> None:
+    # selfdrive's longitudinal state machine has already consumed this cycle's
+    # events before MADS runs. Remove wrongGear only from MADS' lateral path so
+    # manual ratio selection behaves like Drive for LKAS, but not for cruise.
+    if self.CP.brand == "subaru" and CS.gearShifter == GearShifter.manumatic:
+      self.events.remove(EventName.wrongGear)
+
   def replace_event(self, old_event: int, new_event: int):
     self.events.remove(old_event)
     self.events_sp.add(new_event)
@@ -116,7 +131,18 @@ class ModularAssistiveDrivingSystem:
              if ps.safetyModel not in IGNORED_SAFETY_MODES):
       self.lateral_mismatch_counter += 1
 
+    # carStateSP is not required to be alive, so a missing socket reads False and simply
+    # leaves the main cruise engagement path as it was
+    if self.CP.brand == "subaru" and self.selfdrive.sm['carStateSP'].subaruEyesightSoftDisable:
+      self.eyesight_soft_disable_counter = EYESIGHT_SOFT_DISABLE_HOLDOFF_FRAMES
+    elif self.eyesight_soft_disable_counter > 0:
+      self.eyesight_soft_disable_counter -= 1
+
+  def block_main_cruise_enable(self) -> bool:
+    return self.eyesight_soft_disable_counter > 0
+
   def update_events(self, CS: structs.CarState):
+    self.allow_subaru_manumatic_lateral(CS)
     if not self.selfdrive.enabled and self.enabled:
       if CS.standstill:
         if self.events.has(EventName.doorOpen):
@@ -138,9 +164,8 @@ class ModularAssistiveDrivingSystem:
         self.replace_event(EventName.parkBrake, EventNameSP.silentParkBrake)
         self.transition_paused_state()
 
-      if self.steering_mode_on_brake == MadsSteeringModeOnBrake.PAUSE:
-        if CS.brakePressed or CS.regenBraking or self.pedal_pressed_non_gas_pressed(CS):
-          self.transition_paused_state()
+      if self.pause_on_brake(CS):
+        self.transition_paused_state()
 
       self.events.remove(EventName.preEnableStandstill)
       self.events.remove(EventName.belowEngageSpeed)
@@ -163,7 +188,7 @@ class ModularAssistiveDrivingSystem:
         self.events.remove(EventName.pcmEnable)
         self.events.remove(EventName.buttonEnable)
     else:
-      if self.main_enabled_toggle:
+      if self.main_enabled_toggle and not self.block_main_cruise_enable():
         if CS.cruiseState.available and not self.selfdrive.CS_prev.cruiseState.available:
           self.events_sp.add(EventNameSP.lkasEnable)
 
@@ -212,11 +237,12 @@ class ModularAssistiveDrivingSystem:
       return
 
     self.data_sample()
+    pause_on_brake = self.pause_on_brake(CS)
 
     self.update_events(CS)
 
     if not self.CP.passive and self.selfdrive.initialized:
-      self.enabled, self.active = self.state_machine.update()
+      self.enabled, self.active = self.state_machine.update(pause_on_brake=pause_on_brake)
 
     # Copy of previous SelfdriveD states for MADS events handling
     self.selfdrive.enabled_prev = self.selfdrive.enabled

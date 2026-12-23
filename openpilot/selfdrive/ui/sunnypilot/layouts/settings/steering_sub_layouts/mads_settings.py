@@ -14,7 +14,7 @@ from openpilot.system.ui.lib.multilang import tr, tr_noop
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.network import NavButton
 from openpilot.system.ui.widgets.scroller_tici import Scroller
-from openpilot.system.ui.sunnypilot.widgets.list_view import multiple_button_item_sp, toggle_item_sp
+from openpilot.system.ui.sunnypilot.widgets.list_view import multiple_button_item_sp, option_item_sp, toggle_item_sp
 
 MADS_STEERING_MODE_OPTIONS = [
   (tr("Remain Active"), tr_noop("Remain Active: ALC will remain active when the brake pedal is pressed.")),
@@ -63,15 +63,31 @@ class MadsSettingsLayout(Widget):
       callback=self._update_steering_mode_description,
     )
 
+    self._subaru_items = [
+      toggle_item_sp(title=lambda: tr("Directional Driver Override"), param="MadsSubaruDirectionalOverride",
+                     description=lambda: tr("Yield when you steer against the requested direction.")),
+      toggle_item_sp(title=lambda: tr("Return to Center Assist"), param="MadsReturnToCenterAssist",
+                     description=lambda: tr("Yield as you steer out of a turn.")),
+      multiple_button_item_sp(title=lambda: tr("Driver Override Release"), param="MadsSubaruOverrideMode",
+                              description=lambda: tr("Choose how steering resumes after you take over. Changes apply next drive."),
+                              buttons=[tr("Standard"), tr("Ease Back"), tr("Torque Blend")], button_width=350),
+    ]
     self.items = [
       self._main_cruise_toggle,
       self._unified_engagement_toggle,
       self._steering_mode,
+      option_item_sp(title=lambda: tr("Minimum Steering Speed"), param="MadsMinLateralControlSpeed", min_value=0, max_value=100,
+                     description=lambda: tr("Pause steering below this speed in the selected display units. Zero disables the pause.")),
+      *self._subaru_items,
     ]
 
   def _update_state(self):
     super()._update_state()
     self._update_toggles()
+    bundle = ui_state.params.get("CarPlatformBundle") if ui_state.is_offroad() else None
+    platform = bundle.get("platform") if bundle else getattr(ui_state.CP, "carFingerprint", "")
+    for item in self._subaru_items:
+      item.set_visible(platform == "SUBARU_ASCENT_2023")
 
   def _render(self, rect):
     self._back_button.set_position(self._rect.x, self._rect.y + 20)

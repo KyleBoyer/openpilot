@@ -16,6 +16,8 @@ from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
 from openpilot.sunnypilot.livedelay.helpers import get_lat_delay
 from openpilot.sunnypilot.modeld_v2.modeld_base import ModelStateBase
 from openpilot.sunnypilot.selfdrive.controls.lib.blinker_pause_lateral import BlinkerPauseLateral
+from openpilot.sunnypilot.selfdrive.controls.lib.min_lateral_engage_speed import MinLateralEngageSpeed
+from openpilot.sunnypilot.selfdrive.controls.lib.return_to_center_assist import ReturnToCenterAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_v0 import LatControlTorque as LatControlTorqueV0
 
 
@@ -26,6 +28,11 @@ class ControlsExt(ModelStateBase):
     self.params = params
     self._param_update_time: float = 0.0
     self.blinker_pause_lateral = BlinkerPauseLateral()
+    self.min_lateral_engage_speed = MinLateralEngageSpeed()
+    self.return_to_center_assist = ReturnToCenterAssist(CP)
+    self.subaru_directional_steer_override = self.params.get_bool("MadsSubaruDirectionalOverride")
+    # Keep one release policy throughout a drive, including during an override.
+    self.subaru_override_mode = self.params.get("MadsSubaruOverrideMode", return_default=True)
     self.lat_active = False
     self._lead_frame = -1
     self._leads: tuple[dict, dict] = ({}, {})
@@ -45,6 +52,9 @@ class ControlsExt(ModelStateBase):
   def get_params_sp(self, sm: messaging.SubMaster) -> None:
     if time.monotonic() - self._param_update_time > PARAMS_UPDATE_PERIOD:
       self.blinker_pause_lateral.get_params()
+      self.min_lateral_engage_speed.get_params()
+      self.return_to_center_assist.get_params()
+      self.subaru_directional_steer_override = self.params.get_bool("MadsSubaruDirectionalOverride")
 
       if self.CP.lateralTuning.which() == 'torque':
         self.lat_delay = get_lat_delay(self.params, sm["lateralDelay"].lateralDelay)
@@ -57,6 +67,9 @@ class ControlsExt(ModelStateBase):
 
   def _get_lat_active(self, sm: messaging.SubMaster) -> bool:
     if self.blinker_pause_lateral.update(sm['carState']):
+      return False
+
+    if self.min_lateral_engage_speed.update(sm['carState']) or self.return_to_center_assist.update(sm['carState']):
       return False
 
     ss_sp = sm['selfdriveStateSP']
@@ -109,7 +122,11 @@ class ControlsExt(ModelStateBase):
     }
 
     return custom.CarControlSP.new_message(leadOne=self._leads[0], leadTwo=self._leads[1], mads=mads,
-                                           intelligentCruiseButtonManagement=icbm)
+                                           intelligentCruiseButtonManagement=icbm,
+                                           subaruDirectionalSteerOverride=self.subaru_directional_steer_override,
+                                           subaruOverrideEaseBack=self.subaru_override_mode == 1,
+                                           subaruOverrideTorqueBlend=self.subaru_override_mode == 2,
+                                           subaruReturnToCenterActive=self.return_to_center_assist.active)
 
   @staticmethod
   def publish_ext(CC_SP: custom.CarControlSP, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:

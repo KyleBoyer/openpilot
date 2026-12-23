@@ -6,6 +6,7 @@ See the LICENSE.md file in the root directory for more details.
 """
 
 
+from unittest.mock import patch
 from openpilot.cereal import custom
 from openpilot.common.realtime import DT_CTRL
 from openpilot.sunnypilot.mads.state import StateMachine, SOFT_DISABLE_TIME
@@ -43,6 +44,7 @@ class MockMADS:
 class TestMADSStateMachine(OpenpilotTestCase):
   def setup_method(self):
     mocker = self._fixture("mocker")
+    self.enterContext(patch.dict(EVENTS_SP))
     self.mads = MockMADS(mocker)
     self.state_machine = StateMachine(self.mads)
     self.events = self.mads.selfdrive.events

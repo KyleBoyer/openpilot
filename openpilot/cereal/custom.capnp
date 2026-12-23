@@ -389,6 +389,10 @@ struct CarControlSP @0xa5cd762cd951a455 {
   leadOne @2 :LeadData;
   leadTwo @3 :LeadData;
   intelligentCruiseButtonManagement @4 :IntelligentCruiseButtonManagement;
+  subaruDirectionalSteerOverride @5 :Bool;
+  subaruOverrideTorqueBlend @6 :Bool;
+  subaruOverrideEaseBack @7 :Bool;
+  subaruReturnToCenterActive @8 :Bool;
 
   struct Param {
     key @0 :Text;
@@ -453,6 +457,7 @@ struct BackupManagerSP @0xf98d843bfd7004a3 {
 
 struct CarStateSP @0xb86e6369214c01c8 {
   speedLimit @0 :Float32;
+  subaruEyesightSoftDisable @1 :Bool;
 }
 
 struct LiveMapDataSP @0xf416ec09499d9d19 {
