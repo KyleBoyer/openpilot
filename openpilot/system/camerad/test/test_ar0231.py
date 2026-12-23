@@ -31,14 +31,14 @@ class TestAR0231(unittest.TestCase):
     close = function(source, 'void SpectraCamera::camera_close()')
     enabled = function(close, 'if (enabled)')
     self.assertNotIn('CAM_RELEASE_DEV, session_handle, sensor_dev_handle', enabled)
-    self.assertIn('CAM_RELEASE_DEV, session_handle, sensor_dev_handle', close)
-    self.assertIn('CAM_REQ_MGR_DESTROY_SESSION', close)
+    assert 'CAM_RELEASE_DEV, session_handle, sensor_dev_handle' in close
+    assert 'CAM_REQ_MGR_DESTROY_SESSION' in close
 
   def test_build_and_probe_preserve_modern_priority(self):
     source = (CAMERA / 'cameras/spectra.cc').read_text()
     probe = function(source, 'bool SpectraCamera::openSensor()')
     self.assertEqual(re.findall(r'init_sensor_lambda\(new (\w+)\)', probe), ['OS04C10', 'OX03C10', 'AR0231'])
-    self.assertIn("'sensors/ar0231.cc'", (CAMERA / 'SConscript').read_text())
+    assert "'sensors/ar0231.cc'" in (CAMERA / 'SConscript').read_text()
     for row in ('bps_cfg', 'bps_striping_output', 'bps_settings'):
       text = (CAMERA / 'cameras/bps_blobs.h').read_text()
       rows = re.findall(r'\{([^{}]*)\}', function(text, row))
