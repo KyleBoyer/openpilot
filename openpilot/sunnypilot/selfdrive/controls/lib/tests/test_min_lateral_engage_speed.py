@@ -24,6 +24,12 @@ class TestMinLateralEngageSpeed(OpenpilotTestCase):
     self.CS = car.CarState.new_message()
     self.CS.vEgo = 0
 
+  def test_unset_speed_uses_registered_default(self):
+    self.min_lateral_engage_speed.params.remove("MadsMinLateralControlSpeed")
+    self.min_lateral_engage_speed.get_params()
+    assert self.min_lateral_engage_speed.min_speed == 0
+    assert self.min_lateral_engage_speed.update(self.CS) is False
+
   def test_below_min_speed_pauses(self):
     self.CS.vEgo = (5 * CV.MPH_TO_MS) - 0.1
     assert self.min_lateral_engage_speed.update(self.CS) is True

@@ -30,7 +30,7 @@ class MinLateralEngageSpeed:
 
   def get_params(self) -> None:
     self.is_metric = self.params.get_bool("IsMetric")
-    self.min_speed = self.params.get("MadsMinLateralControlSpeed")
+    self.min_speed = self.params.get("MadsMinLateralControlSpeed", return_default=True)
 
   def update(self, CS: car.CarState) -> bool:
     if self.min_speed <= 0:
