@@ -8,6 +8,7 @@ from panda import McuType, Panda
 from openpilot.common.hardware.comma import agnos
 from openpilot.common.parameterized import parameterized
 from openpilot.common.test import OpenpilotTestCase
+from openpilot.common.version import build_metadata_from_dict
 
 from openpilot.common.basedir import BASEDIR
 from openpilot.common.hardware import HARDWARE
@@ -40,6 +41,11 @@ class TestTiciPort(OpenpilotTestCase):
       (tmp_path / "VERSION").write_text("12.8\n")
       launch_env["TICI_AGNOS_MIGRATE"] = "1"
       subprocess.run(["bash", "launch.sh"], cwd=tmp_path, check=True, env=launch_env)
+
+  def test_hardware_channel(self):
+    assert build_metadata_from_dict({"channel": "codex/tici-v1"}).channel_type == "tici"
+    assert build_metadata_from_dict({"channel": "master-tici"}).channel_type == "tici"
+    assert build_metadata_from_dict({"channel": "master"}).channel_type != "tici"
 
   def test_tici_refuses_incompatible_update(self, mocker):
     mocker.patch.object(HARDWARE, "get_device_type", return_value="tici")
@@ -143,7 +149,7 @@ class TestTiciPort(OpenpilotTestCase):
     device.get_type.return_value = Panda.HW_TYPE_TRES
     with self.assertRaisesRegex(RuntimeError, "DOS Panda"):
       pandad.prepare_dos("dos")
-    ctor.assert_called_once_with("dos", usb_only=True, disable_checks=False)
+    ctor.assert_called_once_with("dos", usb_only=True, disable_checks=False, configure_can=False)
     signature.assert_not_called()
     device.get_type.return_value = Panda.HW_TYPE_DOS
     device.get_mcu_type.return_value = McuType.F4

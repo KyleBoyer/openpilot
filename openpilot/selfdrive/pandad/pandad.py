@@ -20,7 +20,7 @@ TICI_USB_SERIAL = Path("/sys/bus/usb/devices/1-1.2/serial")
 
 
 def tici_serial(timeout: float = 15.) -> str:
-  # USB enumeration and permissions can lag the reset GPIO.
+  # AGNOS 20.8.3 grants access via uevent_helper.sh after the reset GPIO toggles.
   deadline = time.monotonic() + timeout
   while True:
     try:
@@ -41,7 +41,7 @@ def get_expected_signature(mcu: McuType = McuType.H7) -> bytes:
 def prepare_dos(serial: str) -> None:
   # Only program the application through a recognized bootstub. Never
   # replace a bootloader or recover an arbitrary USB DFU device on TICI.
-  with Panda(serial, usb_only=True, disable_checks=False) as panda:
+  with Panda(serial, usb_only=True, disable_checks=False, configure_can=False) as panda:
     if panda.get_type() != Panda.HW_TYPE_DOS or panda.get_mcu_type() != McuType.F4:
       raise RuntimeError("Expected internal DOS Panda on TICI")
     expected = get_expected_signature(McuType.F4)
@@ -138,7 +138,7 @@ def main() -> None:
   # check health for lost heartbeat
   try:
     for s in ([tici_serial(timeout=0)] if tici else Panda.list()):
-      with Panda(s, usb_only=tici, disable_checks=not tici) as p:
+      with Panda(s, usb_only=tici, disable_checks=not tici, configure_can=not tici) as p:
         health = p.health()
         if p.is_internal() and health["heartbeat_lost"]:
           Params().put_bool("PandaHeartbeatLost", True, block=True)

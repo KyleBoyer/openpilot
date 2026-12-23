@@ -20,17 +20,6 @@ function agnos_init {
   sudo rm -f /data/etc/NetworkManager/system-connections/*.nmmeta
   rm -f /data/scons_cache/config.lock
 
-  # Restrict the temporary USB rules to the original C3's internal port.
-  if [ "$TICI_DEVICE" = 1 ]; then
-    sudo mkdir -p /run/udev/rules.d
-    sudo tee /run/udev/rules.d/99-tici-panda.rules >/dev/null <<'EOF'
-SUBSYSTEM=="usb", KERNEL=="1-1.2", ATTR{idVendor}=="3801", ATTR{idProduct}=="ddcc", GROUP="dialout", MODE="0660"
-SUBSYSTEM=="usb", KERNEL=="1-1.2", ATTR{idVendor}=="3801", ATTR{idProduct}=="ddee", GROUP="dialout", MODE="0660"
-EOF
-    sudo udevadm control --reload-rules
-    sudo udevadm trigger --subsystem-match=usb --sysname-match=1-1.2
-  fi
-
   # set success flag for current boot slot
   sudo abctl --set_success
 
