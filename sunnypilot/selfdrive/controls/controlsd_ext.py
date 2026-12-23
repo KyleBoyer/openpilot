@@ -25,6 +25,8 @@ class ControlsExt:
     self.return_to_center_assist = ReturnToCenterAssist(CP)
     self.param_store = ParamStore(self.CP)
     self.subaru_directional_steer_override = True
+    # Read once per drive so a settings change cannot switch modes during an override.
+    self.subaru_override_mode = self.params.get("MadsSubaruOverrideMode", return_default=True)
     self.get_params_sp()
 
     cloudlog.info("controlsd_ext is waiting for CarParamsSP")
@@ -92,6 +94,9 @@ class ControlsExt:
     CC_SP.params = self.param_store.param_list
 
     CC_SP.subaruDirectionalSteerOverride = self.subaru_directional_steer_override
+    CC_SP.subaruOverrideEaseBack = self.subaru_override_mode == 1
+    CC_SP.subaruOverrideTorqueBlend = self.subaru_override_mode == 2
+    CC_SP.subaruReturnToCenterActive = self.return_to_center_assist.active
 
     return CC_SP
 

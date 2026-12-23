@@ -49,6 +49,10 @@ MadsSettings::MadsSettings(QWidget *parent) : QWidget(parent) {
   madsSubaruDirectionalOverrideToggle = new ParamControl("MadsSubaruDirectionalOverride", tr("Directional Driver Override"), MADS_SUBARU_DIRECTIONAL_OVERRIDE_DESC, "");
   list->addItem(madsSubaruDirectionalOverrideToggle);
 
+  madsSubaruOverrideMode = new ButtonParamControl("MadsSubaruOverrideMode", tr("Subaru Steering Override"),
+                                                   MADS_SUBARU_OVERRIDE_DESC, "", {tr("Original"), tr("Ease Back"), tr("Torque Blend")}, 420);
+  list->addItem(madsSubaruOverrideMode);
+
   QObject::connect(uiState(), &UIState::offroadTransition, this, &MadsSettings::updateToggles);
 
   main_layout->addWidget(new ScrollViewSP(list, this));
@@ -66,7 +70,7 @@ void MadsSettings::refreshMinLateralControlSpeed() {
 }
 
 void MadsSettings::showEvent(QShowEvent *event) {
-  updateToggles(offroad);
+  updateToggles(!uiState()->scene.started);
   refreshMinLateralControlSpeed();
 }
 
@@ -121,6 +125,7 @@ void MadsSettings::updateToggles(bool _offroad) {
     madsSteeringMode->setDescription(madsDescriptionBuilder(STATUS_CHECK_COMPATIBILITY, madsSteeringModeDescription(steering_mode)));
   }
 
+  madsSubaruOverrideMode->setEnabled(_offroad);
   madsSteeringMode->setEnableSelectedButtons(_offroad, madsSteeringModeValues);
   madsSteeringMode->showDescription();
 
